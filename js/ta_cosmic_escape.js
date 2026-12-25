@@ -3306,7 +3306,7 @@ function actualizarIluminacionPasillo(delta) {
     }
 
     // Reducir la iluminación ambiental dentro del pasillo
-    let intensidadObjetivo = emergencia ? 0.15 : 0.7;
+    let intensidadObjetivo = emergencia ? 0.05 : 0.7;
     luzAmbiental.intensity = THREE.MathUtils.lerp(luzAmbiental.intensity, intensidadObjetivo, Math.min(1, delta * 2));
 }
 
