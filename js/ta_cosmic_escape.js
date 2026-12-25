@@ -55,6 +55,10 @@ var numeroVentanas = 3;
 var grosorPilar = 1;
 
 var pasillo;
+var focosPasillo = [];
+var tiempoEmergencia = 0;
+var palancaEmergenciaActivada = false;
+var luzAmbiental;
 var lasers = [];
 var rieles = [];
 var velocidadLaser = 8;
@@ -68,6 +72,7 @@ var inicioX = anchoPasillo / 2;
 var finalX = -42;
 var inicioZ = -largoLab / 2 - largoPasillo;
 var centroZ = inicioZ - anchoEscaleras / 2;
+var palancaEmergencia;
 
 var alturaElevacion = 4;
 var numeroEscalones = 10;
@@ -296,6 +301,18 @@ function init(){
                         if (distancia < distanciaActivacionPalanca) {
                             palancaActivada = true;
                             flechaPalanca.visible = false;
+                            reproducirAnimacion("Weapon");
+                        }
+                    }
+
+                    // Palanca de emergencia del pasillo
+                    if (palancaEmergencia && palancaActivada && !palancaEmergenciaActivada) {
+                        let posicion = new THREE.Vector3();
+                        palancaEmergencia.getWorldPosition(posicion);
+                        let distancia = Math.hypot(alien.position.x - posicion.x, alien.position.z - posicion.z);
+
+                        if (distancia < distanciaActivacionPalanca) {
+                            palancaEmergenciaActivada = true;
                             reproducirAnimacion("Weapon");
                         }
                     }
@@ -973,6 +990,25 @@ function crearLaboratorio() {
         scene.add(mesaPalancaSala);
         registrarMesa(mesaPalancaSala, true);
 
+        // Palanca de para las luces del pasillo
+        let soporteEmergencia = new THREE.Object3D();
+
+        let baseEmergencia = basePalanca.clone();
+        baseEmergencia.position.set(0, 0, 0);
+        soporteEmergencia.add(baseEmergencia);
+
+        palancaEmergencia = palanca.clone();
+        palancaEmergencia.position.set(0, 0.075, 0);
+        soporteEmergencia.add(palancaEmergencia);
+
+        // Colocar la palanca en la pared
+        soporteEmergencia.rotation.x = Math.PI / 2;
+        soporteEmergencia.position.set(
+            5.1, 2.4, -largoLab / 2 - largoPasillo + 0.33
+        );
+
+        pasillo.add(soporteEmergencia);
+
     },
     undefined,
     function(error) {
@@ -1407,6 +1443,7 @@ function crearPasillo() {
         let foco = new THREE.PointLight(0xffffff, 1, 15);
         foco.position.set(0, altoPasillo - 2.5, z);
         pasillo.add(foco);
+        focosPasillo.push(foco);
         if (j === 1) {
             foco.castShadow = true;
             foco.shadow.mapSize.set(512, 512);
@@ -3215,7 +3252,7 @@ function loadScene() {
     );
 
     // Iluminación general
-    const luzAmbiental = new THREE.AmbientLight(0xffffff, 0.7);
+    luzAmbiental = new THREE.AmbientLight(0xffffff, 0.7);
     scene.add(luzAmbiental);
 
     scene.traverse(function(obj) {
@@ -3245,6 +3282,32 @@ function alternar1p3p() {
 
     terceraPersona = !terceraPersona;
     controls3p.enabled = terceraPersona;
+}
+
+function actualizarIluminacionPasillo(delta) {
+    let emergencia = palancaActivada && !palancaEmergenciaActivada;
+
+    if (emergencia) {
+        tiempoEmergencia += delta;
+        let intensidad = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(tiempoEmergencia * 2 * Math.PI));
+
+        for (let i = 0; i < focosPasillo.length; i++) {
+            focosPasillo[i].color.setHex(0xff2200);
+            focosPasillo[i].intensity = intensidad;
+        }
+    }
+    else {
+        tiempoEmergencia = 0;
+
+        for (let i = 0; i < focosPasillo.length; i++) {
+            focosPasillo[i].color.setHex(0xffffff);
+            focosPasillo[i].intensity = 1;
+        }
+    }
+
+    // Reducir la iluminación ambiental dentro del pasillo
+    let intensidadObjetivo = emergencia ? 0.15 : 0.7;
+    luzAmbiental.intensity = THREE.MathUtils.lerp(luzAmbiental.intensity, intensidadObjetivo, Math.min(1, delta * 2));
 }
 
 function actualizarLaseres(delta) {
@@ -3750,6 +3813,7 @@ function render() {
         actualizarLaseres(delta);
         actualizarDeteccionAstronautas();
         actualizarPatrullas(delta);
+        actualizarIluminacionPasillo(delta);
 
         // Flotación de la nave
         if (nave) {
@@ -3795,7 +3859,13 @@ function render() {
             puertaDerecha.position.x = Math.min(puertaDerecha.position.x + velocidadAperturaPuerta * delta, posicionFinalPuerta);
         }
 
-        
+        if (palancaEmergenciaActivada && palancaEmergencia) {
+            palancaEmergencia.rotation.z = Math.max(
+                palancaEmergencia.rotation.z - velocidadInclinacionPalanca * delta,
+                -anguloMaximoPalanca
+            );
+        }
+
         // Palanca y puerta de salida al hangar
         if (palancaSalaControlActivada && palancaSalaControl && puertaHangarIzquierda && puertaHangarDerecha) {
             palancaSalaControl.rotation.z = Math.max(palancaSalaControl.rotation.z - velocidadInclinacionPalanca * delta, -anguloMaximoPalanca);
